@@ -1,5 +1,7 @@
 from pathlib import Path
 from load_data import load_rows
+import numpy as np
+
 
 def to_float(text):
     if not text or text == "NA":
@@ -64,6 +66,30 @@ def avg_roi(rows):
         return 0.0
     return sum(res) / len(res)
 
+def numpy_stats(rows):
+    box_list = []
+    pairs = []
+
+    for row in rows:
+        box = to_float(row["worldwide_box_office"])
+        budget = to_float(row["budget_low"])
+        if box is not None:
+            box_mln = box / 1_000_000
+            box_list.append(box_mln)
+            if budget is not None:
+                pairs.append([budget / 1_000_000, box_mln])
+
+    values = np.array(box_list)
+    print("Форма массива сборов:", values.shape)
+    print("Среднее и максимум (млн $):", round(values.mean(), 2), round(values.max(), 2))
+
+    above_average = values[values > values.mean()]
+    print("Фильмов со сборами выше среднего:", len(above_average))
+
+    table = np.array(pairs)
+    print("Форма таблицы [бюджет, сборы]:", table.shape)
+    print("Первые 3 строки и 2 столбца:\n", np.round(table[:3, :2], 2))
+
 def main():
     base = Path(__file__).parent.parent
     rows = load_rows(base / "data" / "source.csv")
@@ -101,6 +127,7 @@ def main():
     out_file.parent.mkdir(exist_ok=True)
     with open(out_file, "w", encoding="utf-8") as f:
         f.write(text)
+    numpy_stats(rows)
 
 if __name__ == "__main__":
     main()
