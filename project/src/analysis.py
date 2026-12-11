@@ -1,7 +1,7 @@
 from pathlib import Path
 from load_data import load_rows
 import numpy as np
-
+import matplotlib.pyplot as plt
 
 def to_float(text):
     if not text or text == "NA":
@@ -90,6 +90,93 @@ def numpy_stats(rows):
     print("Форма таблицы [бюджет, сборы]:", table.shape)
     print("Первые 3 строки и 2 столбца:\n", np.round(table[:3, :2], 2))
 
+def make_charts(rows, charts_dir):
+    charts_dir.mkdir(exist_ok=True)
+
+    # 1. Линия: сборы по годам
+    yearly = box_office_by_year(rows)
+    years = sorted(yearly.keys())
+    year_vals = []
+    for y in years:
+        year_vals.append(yearly[y] / 1_000_000)
+
+    max_val = max(year_vals)
+    max_year = years[year_vals.index(max_val)]
+
+    fig, ax = plt.subplots()
+    ax.plot(years, year_vals, marker="o")
+    ax.annotate(f"{max_year} ({max_val:.0f} млн)", xy=(max_year, max_val),
+                xytext=(max_year + 2, max_val - 200))
+    ax.set_title("Мировые сборы экранизаций видеоигр по годам")
+    ax.set_xlabel("Год выхода")
+    ax.set_ylabel("Сборы, млн $")
+    ax.grid(True)
+    fig.savefig(charts_dir / "01_by_year.png", dpi=160, bbox_inches="tight")
+    plt.close()
+
+    # 2. Столбцы: топ-5 издателей
+    by_pub = totals_by_column(rows, "original_game_publisher")
+    pairs = []
+    for name, val in by_pub.items():
+        pairs.append((val, name))
+    pairs.sort(reverse=True)
+    top5 = pairs[:5]
+
+    names = []
+    pub_vals = []
+    for val, name in top5:
+        if " | " in name:
+            short_name = "Nintendo +\nPokémon"
+        else:
+            short_name = name
+        names.append(short_name)
+        pub_vals.append(round(val / 1_000_000))
+
+    fig, ax = plt.subplots()
+    bars = ax.bar(names, pub_vals)
+    ax.bar_label(bars)
+    ax.set_ylim(0, max(pub_vals) * 1.15)
+    ax.set_title("Топ-5 издателей игр по мировым сборам экранизаций")
+    ax.set_xlabel("Издатель оригинальной игры")
+    ax.set_ylabel("Сборы, млн $")
+    fig.savefig(charts_dir / "02_by_publisher.png", dpi=160, bbox_inches="tight")
+    plt.close()
+
+    # 3. Гистограмма: оценки критиков
+    ratings = []
+    for r in rows:
+        score = to_float(r["rotten_tomatoes"])
+        if score is not None:
+            ratings.append(score)
+
+    fig, ax = plt.subplots()
+    ax.hist(ratings, bins=10, edgecolor="black")
+    ax.set_title("Распределение оценок критиков (Rotten Tomatoes)")
+    ax.set_xlabel("Рейтинг, %")
+    ax.set_ylabel("Количество экранизаций")
+    ax.grid(axis="y")
+    fig.savefig(charts_dir / "03_ratings_hist.png", dpi=160, bbox_inches="tight")
+    plt.close()
+
+    # 4. Scatter: бюджет и мировые сборы
+    budgets = []
+    boxes = []
+    for r in rows:
+        b = to_float(r["budget_low"])
+        box = to_float(r["worldwide_box_office"])
+        if b is not None and box is not None:
+            budgets.append(b / 1_000_000)
+            boxes.append(box / 1_000_000)
+
+    fig, ax = plt.subplots()
+    ax.scatter(budgets, boxes, s=70, alpha=0.7)
+    ax.set_title("Зависимость мировых сборов от бюджета")
+    ax.set_xlabel("Бюджет, млн $")
+    ax.set_ylabel("Мировые сборы, млн $")
+    ax.grid(True)
+    fig.savefig(charts_dir / "04_budget_vs_box_office.png", dpi=160, bbox_inches="tight")
+    plt.close()
+
 def main():
     base = Path(__file__).parent.parent
     rows = load_rows(base / "data" / "source.csv")
@@ -128,6 +215,7 @@ def main():
     with open(out_file, "w", encoding="utf-8") as f:
         f.write(text)
     numpy_stats(rows)
+    make_charts(rows, base / "charts")
 
 if __name__ == "__main__":
     main()
